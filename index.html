@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ongle - Lookalike</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-word">Ongle</div>
+    <div class="logo-tag">on-device lookalike</div>
+  </div>
+  <nav class="nav">
+    <div class="nav-item active" id="nav-find" onclick="switchPage('find')">🔍 닮은꼴 찾기</div>
+    <div class="nav-item" id="nav-register" onclick="switchPage('register')">👤 사람 등록</div>
+  </nav>
+  <div class="sidebar-section">
+    <div class="sidebar-label">모델 상태</div>
+    <div class="model-row">
+      <span class="model-name">FaceDetector</span>
+      <span class="model-badge badge-wait" id="status-face">대기중</span>
+    </div>
+    <div class="model-row">
+      <span class="model-name">ONNX</span>
+      <span class="model-badge badge-wait" id="status-mfn">대기중</span>
+    </div>
+    <div class="error-banner" id="error-banner"></div>
+  </div>
+  <div class="sidebar-section">
+    <div class="sidebar-label">데이터베이스</div>
+    <div style="font-size:13px;color:var(--text2)"><span id="db-count">0</span>명 등록됨</div>
+    <div style="font-size:11px;color:var(--text3);margin-top:3px;font-family:var(--mono)">로컬 저장</div>
+  </div>
+</aside>
+<main class="main">
+  <div class="page active" id="page-find">
+    <div class="find-layout">
+      <div class="find-left">
+        <div class="page-title">입력</div>
+        <div id="input-section">
+          <div class="upload-zone" id="upload-zone"
+            onclick="document.getElementById('file-input').click()"
+            ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)">
+            <div class="upload-icon">🖼</div>
+            <div class="upload-text">사진을 드래그하거나 클릭</div>
+            <div class="upload-sub">정면 얼굴 사진 권장</div>
+          </div>
+          <input type="file" id="file-input" accept="image/*" style="display:none" onchange="handleFileInput(event)">
+          <div class="or-divider" style="margin:14px 0">또는</div>
+          <div id="webcam-idle">
+            <button onclick="startWebcam()" style="width:100%">웹캠 시작</button>
+          </div>
+          <div id="webcam-active" style="display:none">
+            <div class="webcam-wrap" id="webcam-wrap">
+              <video id="webcam-video" autoplay playsinline muted></video>
+              <canvas id="webcam-canvas"></canvas>
+            </div>
+            <div class="webcam-actions">
+              <button class="btn-primary" onclick="captureWebcam()" style="flex:1">📸 촬영</button>
+              <button onclick="stopWebcam()">중지</button>
+            </div>
+          </div>
+        </div>
+        <div id="preview-section" style="display:none">
+          <div class="page-title" style="margin-bottom:10px">얼굴 감지</div>
+          <div class="preview-row">
+            <div class="preview-img-wrap">
+              <img class="preview-img" id="input-thumb" src="">
+              <div class="preview-label">원본</div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="preview-img-wrap">
+              <canvas id="crop-canvas" class="crop-canvas-display"></canvas>
+              <div class="preview-label">크롭 얼굴</div>
+            </div>
+            <div class="preview-status" id="detect-status">감지 중…</div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:14px">
+            <button class="btn-primary" id="analyze-btn" onclick="runAnalysis()" disabled>분석하기</button>
+            <button onclick="resetFind()">다시하기</button>
+          </div>
+        </div>
+      </div>
+      <div class="find-right">
+        <div class="page-title">결과</div>
+        <div id="results-wrap">
+          <div class="results-placeholder" id="r-empty"><div class="big">🔮</div><p>사진을 업로드하면<br>닮은꼴을 찾아드립니다</p></div>
+          <div id="r-loading" style="display:none;flex-direction:column;align-items:center;gap:10px;color:var(--text3);font-size:13px;padding:40px 0"><div class="spinner"></div><span>분석 중…</span></div>
+          <div id="r-content" style="display:none">
+            <div class="result-cards" id="result-cards"></div>
+            <button onclick="resetFind()" style="margin-top:14px;width:100%">↩ 다시하기</button>
+          </div>
+          <div id="r-nodb" style="display:none;flex-direction:column;align-items:center;gap:8px;color:var(--text3);text-align:center;padding:40px 0">
+            <div class="big">👤</div><p>등록된 사람이 없습니다<br>먼저 사람을 등록해주세요</p>
+            <button onclick="switchPage('register')" style="margin-top:8px">등록하러 가기</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="page" id="page-register">
+    <div class="register-layout">
+      <div>
+        <div class="section-head">
+          <h2>등록된 사람</h2>
+          <button class="btn-primary" onclick="openModal()">+ 추가</button>
+        </div>
+        <div class="celeb-list" id="celeb-list">
+          <div class="empty-list" id="celeb-empty">등록된 사람이 없습니다</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+
+<div class="bottom-nav">
+  <div class="bottom-nav-inner">
+    <div class="bnav-item active" id="bnav-find" onclick="switchPage('find')"><span class="bnav-icon">🔍</span>찾기</div>
+    <div class="bnav-item" id="bnav-register" onclick="switchPage('register')"><span class="bnav-icon">👤</span>등록</div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-overlay" onclick="closeModalBg(event)">
+  <div class="modal">
+    <h2>사람 등록</h2>
+    <div><label>이름</label><input type="text" id="modal-name"></div>
+    <div>
+      <label>사진 (1장)</label>
+      <div class="modal-upload" onclick="document.getElementById('modal-file').click()">
+        <img class="modal-preview-img" id="modal-preview-img" src="">
+        <div id="modal-upload-hint"><div style="font-size:13px;color:var(--text2)">클릭하여 사진 선택</div><div style="font-size:11px;color:var(--text3);margin-top:2px">정면 얼굴 사진 1장</div></div>
+      </div>
+      <input type="file" id="modal-file" accept="image/*" style="display:none" onchange="handleModalFile(event)">
+    </div>
+    <div id="modal-log" style="display:none">
+      <div class="log-line" id="log-detect">⏳ 얼굴 감지 대기</div>
+      <div class="log-line" id="log-embed">⏳ 임베딩 대기</div>
+      <div class="log-line" id="log-save">⏳ 저장 대기</div>
+    </div>
+    <div class="modal-actions">
+      <button onclick="closeModal()">취소</button>
+      <button class="btn-primary" id="modal-btn" onclick="registerCeleb()">등록</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+</body>
+</html>
